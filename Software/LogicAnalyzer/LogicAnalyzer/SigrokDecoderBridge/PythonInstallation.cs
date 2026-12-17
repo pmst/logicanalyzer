@@ -201,7 +201,7 @@ print(op.join(path, 'lib/libpython' + ver + '.dylib'));";
 
         private static void Log(string interpreter, string message)
         {
-            File.AppendAllText("PythonInitLog.txt", $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()} -> Target Interpreter: {interpreter},  {message}" + Environment.NewLine);
+            PythonLog.Write($"Target Interpreter: {interpreter},  {message}");
         }
 
     }

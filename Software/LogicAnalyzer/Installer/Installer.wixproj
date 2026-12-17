@@ -1,0 +1,37 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    Windows installer (MSI) for LogicAnalyzer, including the bundled Python runtime and the decoders.
+    Build (publishes the app first):
+      dotnet build Installer\Installer.wixproj -c Release                     (x64)
+      dotnet build Installer\Installer.wixproj -c Release -p:Platform=ARM64   (ARM64)
+    Output: Installer\bin\<Platform>\Release\LogicAnalyzer-<Platform>.msi
+  -->
+  <PropertyGroup>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <OutputName>LogicAnalyzer-$(Platform)</OutputName>
+    <AppProject>$(MSBuildProjectDirectory)\..\LogicAnalyzer\LogicAnalyzer.csproj</AppProject>
+    <AppPublishProfile Condition="'$(Platform)' == 'x64'">Windows</AppPublishProfile>
+    <AppPublishProfile Condition="'$(Platform)' == 'ARM64'">Windows-Arm64</AppPublishProfile>
+    <AppRid Condition="'$(Platform)' == 'x64'">win-x64</AppRid>
+    <AppRid Condition="'$(Platform)' == 'ARM64'">win-arm64</AppRid>
+    <AppPublishDir>$(MSBuildProjectDirectory)\..\LogicAnalyzer\bin\Release\net8.0\publish\$(AppRid)\</AppPublishDir>
+    <DefineConstants>PublishDir=$(AppPublishDir)</DefineConstants>
+    <!-- Publish the app before building the MSI; -p:SkipAppPublish=true to package an existing publish -->
+    <SkipAppPublish Condition="'$(SkipAppPublish)' == ''">false</SkipAppPublish>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+
+  <Target Name="PublishApp" BeforeTargets="BeforeBuild" Condition="'$(SkipAppPublish)' != 'true'">
+    <Error Condition="'$(AppRid)' == ''" Text="Unsupported Platform '$(Platform)', use x64 or ARM64." />
+    <PropertyGroup>
+      <_Dotnet>$(DOTNET_HOST_PATH)</_Dotnet>
+      <_Dotnet Condition="'$(_Dotnet)' == ''">dotnet</_Dotnet>
+    </PropertyGroup>
+    <!-- Clean publish so files left by previous runs are not packaged -->
+    <RemoveDir Directories="$(AppPublishDir)" />
+    <Exec Command="&quot;$(_Dotnet)&quot; publish &quot;$(AppProject)&quot; -c Release -p:PublishProfile=$(AppPublishProfile) -nologo" />
+  </Target>
+</Project>

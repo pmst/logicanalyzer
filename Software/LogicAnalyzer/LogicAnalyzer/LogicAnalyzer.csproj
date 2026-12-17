@@ -62,10 +62,81 @@
   <ItemGroup>
     <EmbeddedResource Include="SigrokDecoderBridge\sigrokdecode.py" />
   </ItemGroup>
-  <Target Name="CopyDecoders" AfterTargets="Publish">
+  <!--
+    Runtime files for the Sigrok decoders, deployed next to the executable after Build (OutDir) and
+    Publish (PublishDir): the decoders folder (plus sigrokdecode.py) and a bundled Python runtime.
+
+    Bundled Python: pythonnet 3.0.x supports Python 3.7 - 3.13, so a fixed version is shipped.
+    The runtime matching the RuntimeIdentifier (or the SDK's own RID for plain builds) is downloaded
+    once to Software\PythonCache and extracted to <output>\python. Disable with -p:BundlePython=false.
+    Windows: official embeddable package. Linux/macOS: python-build-standalone (relocatable).
+  -->
+  <PropertyGroup>
+    <BundlePython Condition="'$(BundlePython)' == ''">true</BundlePython>
+    <BundledPythonVersion>3.12.8</BundledPythonVersion>
+    <BundledPythonPbsTag>20250106</BundledPythonPbsTag>
+    <BundledPythonCacheDir>$(MSBuildProjectDirectory)\..\..\PythonCache\</BundledPythonCacheDir>
+  </PropertyGroup>
+
+  <Target Name="DeployDecoderRuntimeToOutput" AfterTargets="Build">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_DeployDecoderRuntime" Properties="_DrTargetDir=$(OutDir);_DrRid=$([MSBuild]::ValueOrDefault('$(RuntimeIdentifier)', '$(NETCoreSdkRuntimeIdentifier)'))" />
+  </Target>
+
+  <Target Name="DeployDecoderRuntimeToPublish" AfterTargets="Publish">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="_DeployDecoderRuntime" Properties="_DrTargetDir=$(PublishDir);_DrRid=$([MSBuild]::ValueOrDefault('$(RuntimeIdentifier)', '$(NETCoreSdkRuntimeIdentifier)'))" />
+  </Target>
+
+  <Target Name="_DeployDecoderRuntime">
+    <!-- Decoders -->
     <ItemGroup>
-      <Decoders Include="..\..\decoders\**\*.*" />
+      <_Decoders Include="..\..\decoders\**\*.*" Exclude="..\..\decoders\**\__pycache__\**" />
     </ItemGroup>
-    <Copy SourceFiles="@(Decoders)" DestinationFolder="$(PublishDir)decoders\%(RecursiveDir)" />
+    <Copy SourceFiles="@(_Decoders)" DestinationFolder="$(_DrTargetDir)decoders\%(RecursiveDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="SigrokDecoderBridge\sigrokdecode.py" DestinationFolder="$(_DrTargetDir)decoders" SkipUnchangedFiles="true" />
+
+    <!-- Bundled Python -->
+    <CallTarget Targets="_BundlePython" Condition="'$(BundlePython)' == 'true'" />
+  </Target>
+
+  <Target Name="_BundlePython">
+    <PropertyGroup>
+      <_PyEmbedArch Condition="'$(_DrRid)' == 'win-x64'">amd64</_PyEmbedArch>
+      <_PyEmbedArch Condition="'$(_DrRid)' == 'win-arm64'">arm64</_PyEmbedArch>
+      <_PyPbsTriple Condition="'$(_DrRid)' == 'linux-x64'">x86_64-unknown-linux-gnu</_PyPbsTriple>
+      <_PyPbsTriple Condition="'$(_DrRid)' == 'linux-arm64'">aarch64-unknown-linux-gnu</_PyPbsTriple>
+      <_PyPbsTriple Condition="'$(_DrRid)' == 'linux-arm'">armv7-unknown-linux-gnueabihf</_PyPbsTriple>
+      <_PyPbsTriple Condition="'$(_DrRid)' == 'osx-x64'">x86_64-apple-darwin</_PyPbsTriple>
+      <_PyPbsTriple Condition="'$(_DrRid)' == 'osx-arm64'">aarch64-apple-darwin</_PyPbsTriple>
+      <_PyArchive Condition="'$(_PyEmbedArch)' != ''">python-$(BundledPythonVersion)-embed-$(_PyEmbedArch).zip</_PyArchive>
+      <_PyUrl Condition="'$(_PyEmbedArch)' != ''">https://www.python.org/ftp/python/$(BundledPythonVersion)/$(_PyArchive)</_PyUrl>
+      <_PyArchive Condition="'$(_PyPbsTriple)' != ''">cpython-$(BundledPythonVersion)+$(BundledPythonPbsTag)-$(_PyPbsTriple)-install_only_stripped.tar.gz</_PyArchive>
+      <_PyUrl Condition="'$(_PyPbsTriple)' != ''">https://github.com/astral-sh/python-build-standalone/releases/download/$(BundledPythonPbsTag)/$(_PyArchive.Replace('+', '%2B'))</_PyUrl>
+      <_PyDest>$([System.IO.Path]::GetFullPath('$(_DrTargetDir)python'))</_PyDest>
+      <!-- Marker of the extracted archive, so incremental builds do not extract it again -->
+      <_PyStamp>$(_PyDest)\.bundled-$(_PyArchive)</_PyStamp>
+    </PropertyGroup>
+
+    <Warning Condition="'$(_PyArchive)' == ''" Text="No bundled Python available for '$(_DrRid)', the system installation will be used." />
+
+    <PropertyGroup Condition="'$(_PyArchive)' != '' and !Exists('$(_PyStamp)')">
+      <_PyExtract>true</_PyExtract>
+    </PropertyGroup>
+
+    <DownloadFile Condition="'$(_PyExtract)' == 'true' and !Exists('$(BundledPythonCacheDir)$(_PyArchive)')" SourceUrl="$(_PyUrl)" DestinationFolder="$(BundledPythonCacheDir)" DestinationFileName="$(_PyArchive)" />
+
+    <RemoveDir Condition="'$(_PyExtract)' == 'true'" Directories="$(_PyDest)" />
+    <MakeDir Condition="'$(_PyExtract)' == 'true'" Directories="$(_PyDest)" />
+
+    <!-- Windows: embeddable package, the executables and the ._pth file are not needed when embedding -->
+    <Unzip Condition="'$(_PyExtract)' == 'true' and '$(_PyEmbedArch)' != ''" SourceFiles="$(BundledPythonCacheDir)$(_PyArchive)" DestinationFolder="$(_PyDest)" />
+    <ItemGroup Condition="'$(_PyExtract)' == 'true' and '$(_PyEmbedArch)' != ''">
+      <_PyUnneeded Include="$(_PyDest)\python.exe;$(_PyDest)\pythonw.exe;$(_PyDest)\*._pth;$(_PyDest)\python.cat" />
+    </ItemGroup>
+    <Delete Condition="'$(_PyExtract)' == 'true' and '$(_PyEmbedArch)' != ''" Files="@(_PyUnneeded)" />
+
+    <!-- Linux/macOS: only lib/ (shared library + stdlib) is extracted, minus symlinks and unused modules -->
+    <Exec Condition="'$(_PyExtract)' == 'true' and '$(_PyPbsTriple)' != ''" Command="tar -xzf &quot;$(BundledPythonCacheDir)$(_PyArchive)&quot; -C &quot;$(_PyDest)&quot; --strip-components=1 --exclude=python/bin --exclude=python/share --exclude=python/include --exclude=python/lib/pkgconfig --exclude=python/lib/libpython3.*.so --exclude=python/lib/tcl* --exclude=python/lib/tk* --exclude=python/lib/Tix* --exclude=python/lib/itcl* --exclude=python/lib/thread* --exclude=python/lib/python3.*/idlelib --exclude=python/lib/python3.*/tkinter --exclude=python/lib/python3.*/turtledemo --exclude=python/lib/python3.*/ensurepip --exclude=python/lib/python3.*/lib2to3 --exclude=python/lib/python3.*/pydoc_data --exclude=python/lib/python3.*/site-packages --exclude=python/lib/python3.*/config-3.* --exclude=python/lib/python3.*/lib-dynload/_tkinter* python/lib" />
+
+    <Touch Condition="'$(_PyExtract)' == 'true'" Files="$(_PyStamp)" AlwaysCreate="true" />
   </Target>
 </Project>

@@ -1,0 +1,37 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="LogicAnalyzer"
+           Manufacturer="LogicAnalyzer"
+           Version="!(bind.FileVersion.LogicAnalyzerExe)"
+           UpgradeCode="{5C1AC480-CA7F-4632-A049-428C4C9E2736}"
+           Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.exe" SourceFile="$(var.PublishDir)LogicAnalyzer.exe" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.exe" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="LogicAnalyzer" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="LogicAnalyzer">
+      <Component Directory="INSTALLFOLDER">
+        <File Id="LogicAnalyzerExe" Source="$(var.PublishDir)LogicAnalyzer.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Name="LogicAnalyzer" Directory="ProgramMenuFolder" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.exe" Advertise="yes" />
+        </File>
+        <!-- Created at runtime when the folder is writable (e.g. app run as administrator) -->
+        <RemoveFile Name="PythonInitLog.txt" On="uninstall" />
+      </Component>
+
+      <!-- Everything else in the publish folder: .NET runtime, python\, decoders\ -->
+      <Files Directory="INSTALLFOLDER" Include="$(var.PublishDir)**">
+        <Exclude Files="$(var.PublishDir)LogicAnalyzer.exe" />
+      </Files>
+    </Feature>
+
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+  </Package>
+</Wix>

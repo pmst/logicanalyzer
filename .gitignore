@@ -383,3 +383,6 @@ Packages/
 Software/Packages/
 Software/Merged/
 
+
+#Bundled python download cache
+Software/PythonCache/

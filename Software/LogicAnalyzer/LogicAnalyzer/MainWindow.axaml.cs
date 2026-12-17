@@ -153,7 +153,7 @@ namespace LogicAnalyzer
             }
             catch
             {
-                _ = this.ShowError("Error loading decoders.", "Cannot load Sigrok decoders. Make sure Python is installed on your computer. If, despite being installed, you still have problems, you can specify the path to the Python library in \"python.cfg\".");
+                _ = this.ShowError("Error loading decoders.", "Cannot load Sigrok decoders. The bundled Python runtime (\"python\" folder) is missing or broken and no supported Python installation (3.7 - 3.13) was found. You can specify the path to the Python library in \"python.cfg\". See \"PythonInitLog.txt\" for details.");
             }
         }
 
