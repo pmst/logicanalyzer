@@ -1,0 +1,78 @@
+diff --git a/pico_sdk_sigrok/pico_sdk_sigrok.c b/pico_sdk_sigrok/pico_sdk_sigrok.c
+index 44e74cf..79c597b 100644
+--- a/pico_sdk_sigrok/pico_sdk_sigrok.c
++++ b/pico_sdk_sigrok/pico_sdk_sigrok.c
+@@ -360,7 +360,7 @@ uint32_t get_cval(uint8_t *dbuf) {
+   } else {
+     cval = (*((uint32_t *)(dbuf + rxbufdidx)));
+ // Mask off undefined channels
+-#ifdef DIG_26_MODE
++#if defined(DIG_26_MODE) || defined(DIG_24_MODE)
+     // push out the gap of 3 channels
+     cval = (cval & MEM_D_MASK_L) | ((cval & MEM_D_MASK_U) >> 3);
+ #elif BASE_MODE
+@@ -473,7 +473,7 @@ void __attribute__((noinline)) send_slices_4B(sr_device_t *d, uint8_t *dbuf) {
+     cval = (*((uint32_t *)(dbuf + rxbufdidx)));
+     rxbufdidx += 4;
+ // Mask invalid bits, remove 29-31, and shift down 26-28 over 23-25
+-#ifdef DIG_26_MODE
++#if defined(DIG_26_MODE) || defined(DIG_24_MODE)
+     cval = (cval & MEM_D_MASK_L) | ((cval & MEM_D_MASK_U) >> 3);
+ #elif BASE_MODE
+     // mask off upper unused
+diff --git a/pico_sdk_sigrok/sr_device.c b/pico_sdk_sigrok/sr_device.c
+index 286b839..c5ffc1a 100644
+--- a/pico_sdk_sigrok/sr_device.c
++++ b/pico_sdk_sigrok/sr_device.c
+@@ -281,6 +281,8 @@ int process_char(sr_device_t *d, char charin) {
+         tmpint2 = tmpint + 2;
+ #elif DIG_26_MODE // D0-D22,D23-D25 are GP0..GP22,GP26..GP28
+         tmpint2 = (tmpint <= 22) ? tmpint : tmpint + 3;
++#elif DIG_24_MODE // D0-D20,D21-D23 are GP2..GP22,GP26..GP28
++        tmpint2 = (tmpint <= 20) ? tmpint + 2 : tmpint + 5;
+ #else             // DIG_32_MODE and all else are direct mapped.
+         tmpint2 = tmpint;
+ #endif
+diff --git a/pico_sdk_sigrok/sr_device.h b/pico_sdk_sigrok/sr_device.h
+index 0e63d07..26966dc 100644
+--- a/pico_sdk_sigrok/sr_device.h
++++ b/pico_sdk_sigrok/sr_device.h
+@@ -27,7 +27,7 @@
+ // Note: In the wireless versions, GPIO23-25 control the wifi chip, 23 and 24
+ // aren't available in the PICO, and 25 controls the LED. So while the LED is
+ // lost, there is no change in available channels for sampling.
+-#define PICO_MODE 2 // 0 is baseline, 1 is digital 26, 2 is digital 32
++#define PICO_MODE 3 // 0 is baseline, 1 is digital 26, 2 is digital 32, 3 is digital 24
+ // WARNING: USE PIN_TEST_MODE with extreme caution!!!!
+ // If set, treat the inputs (A&D) to be outputs so that the device can drive
+ // values for turn-on testing.  Enabling this allows all modes to be tested
+@@ -37,6 +37,7 @@
+ #undef BASE_MODE
+ #undef DIG_26_MODE
+ #undef DIG_32_MODE
++#undef DIG_24_MODE
+ #undef HAS_LED
+ #if PICO_MODE == 0 // Baseline
+ #define BASE_MODE 1
+@@ -76,6 +77,21 @@
+ #define MEM_D_MASK_U 0x00000000 // upper mask of bits for digital inputs
+ #define UART_EN 0
+ #define PIN_TEST_MASK 0xFFFFFFFF
++#elif PICO_MODE == 3 // Digital 24
++// D0-D20 are GP2..GP22, D21-D23 are GP26..GP28 (no analog, GP0/GP1 unused).
++// Matches the gusmanb LogicAnalyzer board, where CH1-CH24 are wired to these
++// pins, so that CH1 is the first channel.
++// The PIO samples from GP2 like baseline: GP23-GP25 land in memory bits 21-23
++// and are squeezed out by shifting GP26-GP28 (bits 24-26) down by 3.
++#define DIG_24_MODE 1
++#define NUM_A_CHAN 0            // number of analog channels
++#define NUM_D_CHAN 24           // number of digital channels
++#define GPIO_D_MASK 0x1C7FFFFC  // Mask of bits for digital inputs
++#define MEM_D_MASK_L 0x001FFFFF // lower mask of bits for digital inputs
++#define MEM_D_MASK_U 0x07000000 // upper mask of bits for digital inputs
++#define UART_EN 0
++#define PIN_TEST_MASK 0x1C7FFFFC
++#define HAS_LED 1
+ #endif
+ // These two enable debug print outs of D4 generation, D4_DBG2 is higher
+ // verbosity #define D4_DBG 1 #define D4_DBG2 2
